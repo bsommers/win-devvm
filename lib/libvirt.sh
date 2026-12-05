@@ -25,6 +25,18 @@ hv_destroy() {
 # $1 = staged config dir (guest_stage output + authorized_keys)
 hv_create() {
   local vi tpm=() disks=() fwd="hostfwd=tcp:127.0.0.1:$SSH_PORT-:22" mode=()
+  local gfx="${VM_GRAPHICS:-vnc}" vid="${VM_VIDEO:-virtio}" res_x="${VM_RES_X:-}" res_y="${VM_RES_Y:-}"
+  local graphics_arg="vnc,listen=127.0.0.1" video_arg="model.type=$vid" extra_channels=()
+  if [[ "$gfx" == spice ]]; then
+    graphics_arg="spice,listen=127.0.0.1"
+    extra_channels=(--channel "spicevmc,target.type=virtio,target.name=com.redhat.spice.0")
+  fi
+  if [[ "$vid" == qxl ]]; then
+    video_arg="$video_arg,model.ram=65536,model.vram=65536,model.vgamem=65536"
+  fi
+  if [[ -n "$res_x" && -n "$res_y" ]]; then
+    video_arg="$video_arg,xpath0.set=./model/resolution/@x=$res_x,xpath1.set=./model/resolution/@y=$res_y"
+  fi
   if [[ "$IMAGE_KIND" == cloudimg ]]; then
     local base
     # shellcheck source=/dev/null
@@ -57,7 +69,8 @@ hv_create() {
     "${disks[@]}" \
     --network none \
     --qemu-commandline="-netdev user,id=n0,$fwd -device virtio-net-pci,netdev=n0,mac=$VM_MAC,bus=pcie.0,addr=0x1e" \
-    --graphics vnc,listen=127.0.0.1 --video virtio \
+    --graphics "$graphics_arg" --video "$video_arg" \
+    ${extra_channels[@]+"${extra_channels[@]}"} \
     --channel unix,target.type=virtio,target.name=org.qemu.guest_agent.0 \
     --noautoconsole --wait 0
   # Some installers (Windows: "Press any key to boot from CD") time out; tap BOOT_KEYS for BOOT_KEYS_SECS so unattended boot works.
@@ -71,7 +84,14 @@ hv_start() { V start "$VM_NAME"; }
 hv_stop()  { V shutdown "$VM_NAME"; }
 hv_kill()  { V destroy "$VM_NAME"; }
 hv_state() { V domstate "$VM_NAME"; }
-hv_view()  { exec virt-viewer -c "$LIBVIRT_URI" "$VM_NAME"; }
+hv_view()  {
+  if [[ "${1:-}" == "--detach" ]]; then
+    nohup virt-viewer -c "$LIBVIRT_URI" "$VM_NAME" </dev/null >/dev/null 2>&1 &
+    echo "virt-viewer launched (pid $!)"
+  else
+    exec virt-viewer -c "$LIBVIRT_URI" "$VM_NAME"
+  fi
+}
 hv_ssh_dest() { echo "127.0.0.1 $SSH_PORT"; }   # "<host> <port>"
 
 hv_info() {
