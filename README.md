@@ -7,6 +7,14 @@ Unattended Windows 11 dev VM, two backends selected automatically by host OS:
 | Linux | `libvirt` — rootless KVM, UEFI + swtpm TPM 2.0, virtio disk/net, SLIRP user networking | Windows 11 x64 |
 | macOS (Apple Silicon) | `parallels` — Parallels Desktop (works with **Standard** edition), shared network | Windows 11 **ARM64** |
 
+Linux x86_64 cloud-image guests (libvirt backend only: `GUEST=ubuntu` 24.04, `GUEST=fedora` 45) boot the vendor image with a cloud-init `cidata` seed (keys-only SSH user `$ADMIN_USER`, git + build tools). Images are cached and sha256-verified in `~/.cache/win-devvm/images`. No ISO, virtio-win, TPM or RDP needed:
+
+BSD guests (libvirt only): `GUEST=freebsd` boots the official FreeBSD `BASIC-CLOUDINIT` VM image (nuageinit reads the same `cidata` seed; key-only SSH user, then `pkg install` git, rust, qemu, ncurses; ready marker `/var/db/devvm-ready`). `GUEST=openbsd` boots a locally built image (OpenBSD ships no cloud image): run `guests/openbsd/build-image.sh` once (drives the official installer over serial, signify-verified), see `docs/bsd-guests.md`.
+
+```
+VM_NAME=u1 GUEST=ubuntu ./provision.sh && VM_NAME=u1 GUEST=ubuntu ./vm.sh wait
+```
+
 One command builds the install media, creates the disk, installs Windows, and provisions a Rust/MSVC toolchain (native arch + the other Windows target for cross builds) reachable over SSH/RDP.
 
 ## Features
@@ -35,9 +43,11 @@ State lives in `~/vms/win-devvm`; the Parallels bundle in `~/Parallels/win-devvm
 | `vm.sh` | Day-2 control |
 | `lib/libvirt.sh`, `lib/parallels.sh` | Backends (`hv_*` functions) |
 | `parallels/config.pvs.tmpl` | Parallels VM config template (Windows 11 ARM64, SATA disk/CD, virtio NIC, vTPM) |
-| `autounattend.xml.tmpl` | Answer file template (`@@EDITION@@ @@VMNAME@@ @@USER@@ @@PASS@@ @@ARCH@@ @@TG_REBOOT@@`) |
-| `setup-tools.ps1` | Guest provisioning (first logon, then each logon until done) |
-| `bsd-vm.sh` | FreeBSD / OpenBSD VMs on QEMU (provision and day-2 control) |
+| `lib/common.sh` | Shared helpers (`esc`, per-VM port/MAC derivation) |
+| `guests/<GUEST>/guest.env` | Guest-OS definition (`GUEST`, default `windows11`): osinfo, TPM, config-ISO label, boot keys, SSH user, stop/ready commands, `guest_stage` |
+| `guests/windows11/autounattend.xml.tmpl` | Answer file template (`@@EDITION@@ @@VMNAME@@ @@USER@@ @@PASS@@ @@ARCH@@ @@TG_REBOOT@@`) |
+| `guests/windows11/setup-tools.ps1` | Guest provisioning (first logon, then each logon until done) |
+| `bsd-vm.sh` | FreeBSD / OpenBSD VMs on plain QEMU (provision and day-2 control) |
 | `lib/openbsd-install.py`, `lib/qemu-sock.py` | OpenBSD installer responder; QEMU monitor / serial socket client |
 
 ## CLI reference

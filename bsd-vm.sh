@@ -60,7 +60,7 @@ qemu_start() {
   rm -f "$SERIAL" "$MONITOR"
   local args=(-name "$VM_NAME" -accel "$ACCEL" -cpu host -smp "$VM_VCPUS" -m "$VM_RAM_MB"
     -drive "if=virtio,format=qcow2,file=$VM_DIR/disk.qcow2"
-    -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:$SSH_PORT-:22" -device virtio-net-pci,netdev=n0
+    -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:$SSH_PORT-:22" -device "virtio-net-pci,netdev=n0"
     -device virtio-rng-pci -display none
     -serial "unix:$SERIAL,server=on,wait=off" -monitor "unix:$MONITOR,server=on,wait=off"
     -daemonize -pidfile "$PIDFILE")
@@ -152,7 +152,7 @@ provision_openbsd() {
       --pubkey "$SSH_KEY.pub" --arch "$OBSD_ARCH" --sets "$OPENBSD_VERSION/$OBSD_ARCH" \
     || die "OpenBSD install failed (see $VM_DIR/install.log)"
   # The installer halts; restart without the install image.
-  local i; for i in $(seq 1 30); do running || break; sleep 2; done
+  local i; for ((i=0; i<30; i++)); do running || break; sleep 2; done
   running && { kill "$(cat "$PIDFILE")"; sleep 2; }
   qemu_start
   wait_ssh 300
